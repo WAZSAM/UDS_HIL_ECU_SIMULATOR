@@ -86,6 +86,7 @@ void check_sid(unsigned char data[], int sock) {
             struct can_frame response;
             response.can_id = 0x321;
             response.can_dlc = 5;
+            
             response.data[0] = 0x04;
             response.data[1] = 0x67;
             response.data[2] = 0x01;
