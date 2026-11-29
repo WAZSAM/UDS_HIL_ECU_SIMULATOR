@@ -32,6 +32,9 @@ time_t last_activity_time = 0;
 // 15 seconds of inactivity before locking the ECU
 int inactivity_timeout = 15; 
 
+// Flag to indicate if a seed has been requested
+int seed_requested = 0; 
+
 // Stores the two random bytes sent to the tester as the security seed.
 unsigned char store_seed = 0;
 unsigned char store_seed2 = 0;
@@ -45,6 +48,7 @@ void check_sid(unsigned char data[], int sock) {
 
     if (time_since_last_activity >= inactivity_timeout) {
         ECU_is_locked = 1; // Lock the ECU due to inactivity
+        seed_requested = 0; // Reset the seed requested flag
         printf("ECU locked due to inactivity\n");
     }
 
@@ -74,6 +78,7 @@ void check_sid(unsigned char data[], int sock) {
 
             store_seed = rand() % 256;
             store_seed2 = rand() % 256;
+            seed_requested = 1; // Mark that a seed has been requested
 
             printf("Seed Requested\n");
 
@@ -94,8 +99,23 @@ void check_sid(unsigned char data[], int sock) {
         {
             printf("Key Submited\n");
 
+            if (!seed_requested) {
+                printf("Key submitted without requesting a seed first\n");
+                struct can_frame response;
+                response.can_id = 0x321;
+                response.can_dlc = 5;
+                response.data[0] = 0x03;
+                response.data[1] = 0x7F;
+                response.data[2] = 0x27;
+                response.data[3] = 0x24; // NRC 0x24: requestSequenceError
+                response.data[4] = 0x00;
+
+                write(sock, &response, sizeof(struct can_frame));
+                return;
+            }
+
             // Check both key bytes against this simulator's XOR-based rule.
-            if (data[3] == (store_seed ^ 0xA5) && data[4] == (store_seed2 ^ 0x5A)){
+            else if (data[3] == (store_seed ^ 0xA5) && data[4] == (store_seed2 ^ 0x5A)){
 
                 // A matching key unlocks the ECU and gets a positive response.
                 ECU_is_locked = 0;
@@ -115,6 +135,7 @@ void check_sid(unsigned char data[], int sock) {
             else{
 
                 failed_attempts++; // Increment the failed attempts counter
+                
                 if (failed_attempts >= attempt_threshold)  {
                     lockout_until = time(NULL) + (10 << lockout_count); // Lockout duration increases exponentially 
                     failed_attempts = 0;
@@ -245,6 +266,7 @@ void check_sid(unsigned char data[], int sock) {
     } else if (data[1] == 0x11) {
 
         ECU_is_locked = 1; // Lock the ECU when a reset request is received
+        seed_requested = 0; // Reset the seed requested flag
         printf("ECU Reset \n");
         struct can_frame response;
         response.can_id = 0x321;
