@@ -42,8 +42,11 @@ This project includes a working SecurityAccess brute-force attack and a hardened
 - After the *first* lockout, the allowance drops from 3 wrong keys to just 1 before the next lockout fires - permanently, for the rest of that ECU process's life.
 - The lockout state persists across `DiagnosticSessionControl` (0x10) resets and `ECUReset` (0x11) on purpose - only `ECU_is_locked` is cleared by a reset, not the attack-history counters, so an attacker can't just reset the ECU to get a clean slate.
 - A separate 15-second inactivity timeout re-locks the ECU if no request arrives in time, independent of the attack-lockout logic.
+- The ECU tracks whether a seed was actually requested before accepting a key. A key sent first now gets NRC 0x24 (`requestSequenceError`) instead of being checked against the zero-initialized seed bytes. This flag remains set across failed key attempts so `brute_force.c` can reuse one seed for many guesses; it is cleared on `ECUReset` and after the inactivity timeout.
 
 `brute_force.c` was updated to detect the NRC 0x37 response and exit immediately instead of grinding through the full keyspace - run it against `ECU_Hardened.c` and it gives up after the first lockout instead of ever finding the key.
+
+
 
 **Run it yourself:**
 ```sh
